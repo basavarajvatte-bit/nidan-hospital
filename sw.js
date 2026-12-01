@@ -1,5 +1,5 @@
 // Offline shell cache. Patient data is never cached here.
-const CACHE = "nidan-v35";
+const CACHE = "nidan-v36";
 const SHELL = ["./", "index.html", "style.css", "app.js", "config.js", "manifest.json", "icon.svg", "reception.js", "dashboard.js", "nursing.js", "nidan.js", "agents.js", "chat.js", "timeline.js", "search.js", "appointments.js", "accounts.js", "pharmacy.js", "lab.js", "hr.js", "ops.js", "records.js", "quality.js", "boss.js", "qr.js", "voice.js"];
 
 self.addEventListener("install", e => {

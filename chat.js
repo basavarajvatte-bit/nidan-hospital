@@ -6,14 +6,14 @@ const $ = id => document.getElementById(id);
 const TOOL = { find_patient: "🔎 patient dhoonda", latest_vitals: "🩺 vitals dekhe", list_beds: "🛏️ bed list",
   "nurse__overdue_vitals": "⏰ baaki vitals", "operations__beds": "🛏️ bed sthiti", "followup__due": "📞 follow-up list",
   "followup__schedule": "✋ follow-up approval ko bheja", "operations__bed_status": "✋ bed badlav approval ko bheja",
-  "reception__today": "🧾 aaj ka hisaab", "appointment__today": "📅 appointments", "lab__pending": "🧪 lab baaki", "lab__today": "🧪 aaj ka lab", "hr__today": "👥 aaj ki hazri", "records__pending": "🗂️ records baaki", "quality__today": "✅ aaj ki quality", "quality__numbers": "📈 quality numbers", "hr__salary_due": "💵 salary baaki",
+  "reception__today": "🧾 aaj ka hisaab", "appointment__today": "📅 appointments", "lab__pending": "🧪 lab baaki", "lab__today": "🧪 aaj ka lab", "hr__today": "👥 aaj ki hazri", "records__pending": "🗂️ records baaki", "quality__today": "✅ aaj ki quality", "quality__numbers": "📈 quality numbers", "hr__salary_due": "💵 salary baaki", "hr__staff_list": "👥 staff list",
   "operations__tickets": "🛠️ repair / service", "procurement__pending": "🛒 kharid baaki", "lab__patient_reports": "🧪 patient ki reports",
   "pharmacy__stock": "💊 stock / expiry", "pharmacy__find_medicine": "💊 dawa dhoondi", "pharmacy__sales_today": "💊 aaj ki bikri",
   "pharmacy__reorder": "📦 kya mangwana hai", "pharmacy__order_draft": "✋ order list approval ko bheji", "accountant__dues": "💰 baaki bill", "boss__daily_report": "🤖 poori report", "boss__priorities": "🎯 zaroori kaam", "ipd__admitted": "🛏️ admit patient list", "patients__list": "👥 saare patient", "opd__list": "🧑‍⚕️ OPD list", "ipd__movements": "🔁 admit / discharge list", "patient__summary": "📋 patient ki jhalak", "boss__numbers": "📊 aankde" };
 const HINTS = {
   nurse: ["Kis patient ke vitals baaki hain?", "Kitne bed khali hain?", "Aaj ke follow-up batao", "Dummy Ramesh ke aakhri vitals"],
   reception: ["Aaj ka hisaab batao", "Kitne bed khali hain?", "Aaj ki appointments", "Aaj ke follow-up kaun se hain?"],
-  boss: ["Saare patient ki list do", "Abhi admit saare patient ki list do", "Aaj ke OPD patient kaun hain?", "Abhi kya zaroori hai?", "Aaj ke aankde kal se kaise hain?", "Aaj hospital ka haal batao", "Baaki bill kitne hain?"],
+  boss: ["Kitne doctor hain?", "Saare patient ki list do", "Abhi admit saare patient ki list do", "Aaj ke OPD patient kaun hain?", "Abhi kya zaroori hai?", "Aaj ke aankde kal se kaise hain?", "Aaj hospital ka haal batao", "Baaki bill kitne hain?"],
   appointment: ["Aaj ki appointments batao"],
   lab: ["Kaun se test baaki hain?", "Aaj lab mein kitna kaam hua?", "Koi critical report hai?"],
   pharmacy: ["Paracetamol kitni bachi hai?", "Kaunsi dawa expire hone wali hai?", "Kya mangwana hai?", "Aaj kitni bikri hui?"],
@@ -22,7 +22,7 @@ const HINTS = {
   operations: ["Kitne bed khali hain?", "Kaun se repair baaki hain?", "Kis machine ki service due hai?"],
   records: ["Kaun se note / discharge summary baaki hain?", "Aaj ke follow-up batao"],
   quality: ["Aaj ki checklist ka haal?", "Is mahine ke quality numbers batao"],
-  hr: ["Aaj kaun haazir hai?", "Pichhle mahine ki salary kitni baaki hai?"],
+  hr: ["Poori staff list do", "Aaj kaun haazir hai?", "Pichhle mahine ki salary kitni baaki hai?"],
   procurement: ["Kaun si kharid manzoori ke liye baaki hai?", "Kaun si dawa mangwani hai?"]
 };
 let ICON = {};
