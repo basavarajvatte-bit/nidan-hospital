@@ -6,14 +6,15 @@ const $ = id => document.getElementById(id);
 const TOOL = { find_patient: "🔎 patient dhoonda", latest_vitals: "🩺 vitals dekhe", list_beds: "🛏️ bed list",
   "nurse__overdue_vitals": "⏰ baaki vitals", "operations__beds": "🛏️ bed sthiti", "followup__due": "📞 follow-up list",
   "followup__schedule": "✋ follow-up approval ko bheja", "operations__bed_status": "✋ bed badlav approval ko bheja",
-  "reception__today": "🧾 aaj ka hisaab", "appointment__today": "📅 appointments", "lab__pending": "🧪 lab baaki", "lab__today": "🧪 aaj ka lab", "hr__today": "👥 aaj ki hazri", "records__pending": "🗂️ records baaki", "quality__today": "✅ aaj ki quality", "quality__numbers": "📈 quality numbers", "hr__salary_due": "💵 salary baaki", "hr__staff_list": "👥 staff list",
+  "reception__today": "🧾 aaj ka hisaab", "appointment__today": "📅 appointments", "lab__pending": "🧪 lab baaki", "lab__today": "🧪 aaj ka lab", "hr__today": "👥 aaj ki hazri", "records__pending": "🗂️ records baaki", "quality__today": "✅ aaj ki quality", "quality__numbers": "📈 quality numbers", "hr__salary_due": "💵 salary baaki", "hr__staff_list": "👥 staff list", "data__read": "🔎 data padha", "hr__mark_attendance": "✋ hazri card", "hr__salary_adjust": "✋ bonus / cut card",
+  "hr__increment": "✋ increment card", "hr__staff_add": "✋ naya staff card", "hr__staff_update": "✋ staff badlav card", "hr__staff_resign": "✋ resign card",
   "operations__tickets": "🛠️ repair / service", "procurement__pending": "🛒 kharid baaki", "lab__patient_reports": "🧪 patient ki reports",
   "pharmacy__stock": "💊 stock / expiry", "pharmacy__find_medicine": "💊 dawa dhoondi", "pharmacy__sales_today": "💊 aaj ki bikri",
   "pharmacy__reorder": "📦 kya mangwana hai", "pharmacy__order_draft": "✋ order list approval ko bheji", "accountant__dues": "💰 baaki bill", "boss__daily_report": "🤖 poori report", "boss__priorities": "🎯 zaroori kaam", "ipd__admitted": "🛏️ admit patient list", "patients__list": "👥 saare patient", "opd__list": "🧑‍⚕️ OPD list", "ipd__movements": "🔁 admit / discharge list", "patient__summary": "📋 patient ki jhalak", "boss__numbers": "📊 aankde" };
 const HINTS = {
   nurse: ["Kis patient ke vitals baaki hain?", "Kitne bed khali hain?", "Aaj ke follow-up batao", "Dummy Ramesh ke aakhri vitals"],
   reception: ["Aaj ka hisaab batao", "Kitne bed khali hain?", "Aaj ki appointments", "Aaj ke follow-up kaun se hain?"],
-  boss: ["Kitne doctor hain?", "Saare patient ki list do", "Abhi admit saare patient ki list do", "Aaj ke OPD patient kaun hain?", "Abhi kya zaroori hai?", "Aaj ke aankde kal se kaise hain?", "Aaj hospital ka haal batao", "Baaki bill kitne hain?"],
+  boss: ["Aaj ki report do", "Kitne doctor hain?", "Kal ki total collection kitni thi?", "Aaj kaun kaun absent hai?", "Saare patient ki list do", "Abhi admit saare patient ki list do", "Aaj ke OPD patient kaun hain?", "Abhi kya zaroori hai?", "Aaj ke aankde kal se kaise hain?", "Aaj hospital ka haal batao", "Baaki bill kitne hain?"],
   appointment: ["Aaj ki appointments batao"],
   lab: ["Kaun se test baaki hain?", "Aaj lab mein kitna kaam hua?", "Koi critical report hai?"],
   pharmacy: ["Paracetamol kitni bachi hai?", "Kaunsi dawa expire hone wali hai?", "Kya mangwana hai?", "Aaj kitni bikri hui?"],
@@ -191,6 +192,7 @@ async function send() {
     } else {
       CONV = msg.conversation_id || CONV;
       bubble("model", msg.reply, meta(msg.tools, msg.provider, msg.ms), msg.patients || []);
+      (msg.pending || []).forEach(card);
       if (V?.canSpeak && (voiced || HANDS || V.autoSpeak())) {
         BUSY = false; $("send").disabled = false;
         V.speak(msg.reply, () => { if (HANDS && $("mic")) setTimeout(mic, 400); });
@@ -224,4 +226,35 @@ function mic() {
       if ($("q").value.trim()) { VIA_VOICE = true; send(); }
     }
   });
+}
+
+// ✋ Confirm card: nothing changes until the doctor taps "Haan, karo". After it is done → Undo (last action only).
+function card(p) {
+  const d = document.createElement("div");
+  d.className = "card";
+  d.style.cssText = "align-self:stretch;background:#fffbeb;border-color:#f59e0b;padding:12px;margin:0";
+  d.innerHTML = `<b>✋ Confirm karein: ${C.esc(p.title)}</b><div style="margin:6px 0;line-height:1.4">${C.esc(p.preview)}</div>
+    <div class="row"><button class="small" data-ok>✅ Haan, karo</button><button class="small ghost" data-no>✖ Cancel</button></div><p class="msg" style="margin:6px 0 0"></p>`;
+  const m = d.querySelector(".msg"), btns = d.querySelectorAll("button");
+  const go = async ok => {
+    btns.forEach(b => b.disabled = true);
+    m.className = "msg"; m.textContent = "Ruko…";
+    const { data, error } = await C.sb.rpc("agent_decide", { p_task: p.task_id, p_approve: ok, p_note: ok ? null : "Doctor ne cancel kiya" });
+    if (error) { m.className = "msg err"; m.textContent = "❌ " + error.message; return; }
+    if (!ok) { m.textContent = "✖ Cancel kar diya — kuch nahi badla."; d.style.opacity = ".6"; return; }
+    if (data.status !== "done") { m.className = "msg err"; m.textContent = "❌ Nahi hua: " + (data.error || data.status); return; }
+    m.className = "msg ok"; m.innerHTML = "✓ " + C.esc(data.summary || "Ho gaya") + ` <button class="small ghost" data-undo style="margin-left:6px">↩️ Undo</button>`;
+    d.style.background = "#f0fdf4"; d.style.borderColor = "#86efac";
+    if (V?.canSpeak && (HANDS || V.autoSpeak())) V.speak("Ho gaya. " + (data.summary || ""));
+    m.querySelector("[data-undo]").onclick = async e => {
+      e.target.disabled = true;
+      const r = await C.sb.rpc("boss_undo", { p_task: p.task_id });
+      m.className = "msg " + (r.error ? "err" : "ok");
+      m.textContent = r.error ? "❌ " + r.error.message : "↩️ Wapas le liya: " + r.data;
+    };
+  };
+  btns[0].onclick = () => go(true);
+  btns[1].onclick = () => go(false);
+  $("chat").appendChild(d);
+  d.scrollIntoView({ behavior: "smooth", block: "end" });
 }

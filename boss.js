@@ -1,6 +1,6 @@
 // Vatte Hospital OS — Phase 15: Boss AI (Doctor's control room)
 // One screen: what needs you now, today's numbers vs yesterday / 7-day average, month vs target, 30-day trend, full AI report, Boss AI chat.
-// Boss AI only reads; every change still goes through the department screen or the approval queue.
+// Boss AI reads everything (data.read) and can do HR actions only after the doctor taps "Haan, karo" (activity.js shows them all).
 let C, O = null, METRIC = "opd";
 const $ = id => document.getElementById(id);
 const rs = n => "₹" + Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 });
@@ -18,11 +18,12 @@ export async function render(ctx) {
   C = ctx;
   C.app.innerHTML = `<button class="ghost small back" id="bk">← Wapas</button>
     <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">🤖 Boss AI</h2>
-      <div class="row" style="gap:6px"><button class="small" id="ask">💬 Boss AI se poochho</button><button class="small ghost" id="rf">🔄</button></div></div>
+      <div class="row" style="gap:6px"><button class="small" id="ask">💬 Boss AI se poochho</button><button class="small ghost" id="act">📜 AI ke kaam</button><button class="small ghost" id="rf">🔄</button></div></div>
     <div id="body"><div class="card">Loading…</div></div>`;
   $("bk").onclick = C.goHome;
   $("ask").onclick = () => import("./chat.js?v=" + window.APP_VERSION).then(m => m.render(C, "boss"));
   $("rf").onclick = load;
+  $("act").onclick = () => import("./activity.js?v=" + window.APP_VERSION).then(m => m.render(C, () => render(C)));
   load();
 }
 

@@ -138,12 +138,13 @@ async function sal(month = null) {
   const tot = k => (data || []).reduce((s, r) => s + Number(r[k] || 0), 0);
   $("body").innerHTML = `<div class="card row" style="gap:6px"><label style="margin:0">Mahina</label><input type="month" id="mm" value="${month.slice(0, 7)}" style="width:auto"></div>
     <div class="card"><b>Banti ${rs(tot("payable"))} · Di ${rs(tot("paid"))} · Baaki ${rs(tot("due"))}</b>
-      <p class="muted" style="font-size:12px;margin:4px 0">Salary = (mahine ki salary ÷ din) × (haazir + chhutti + weekly off + ½ aadha din) + overtime. Gair-haazir aur "bina salary" chhutti ka paisa nahi.</p></div>
+      <p class="muted" style="font-size:12px;margin:4px 0">Salary = (mahine ki salary ÷ din) × (haazir + chhutti + weekly off + ½ aadha din) + overtime + bonus − cut. Gair-haazir aur "bina salary" chhutti ka paisa nahi.</p></div>
     ${(data || []).map(r => `<div class="card">
       <div class="row" style="justify-content:space-between"><b>${C.esc(r.name)}</b><span>${Number(r.due) > 0 ? "🔴 Baaki " + rs(r.due) : "🟢 Poori di"}</span></div>
       <small class="muted">${C.esc(r.designation)} · ${rs(r.monthly)}/mahina</small>
       <div style="font-size:13px;margin-top:4px">✅ ${r.present} · 🌓 ${r.half_day} · 🏖️ ${r.leave}${r.unpaid_leave ? ` (+${r.unpaid_leave} bina salary)` : ""} · 💤 ${r.off} · ❌ ${r.absent} · OT ${r.overtime} ghante
         ${r.not_marked ? `<br><span style="color:#b45309">⚠️ ${r.not_marked} din ki hazri nahi lagi (in ka paisa nahi juda)</span>` : ""}
+        ${Number(r.bonus) || Number(r.deduction) ? `<br>${Number(r.bonus) ? "🎁 Bonus +" + rs(r.bonus) + " " : ""}${Number(r.deduction) ? "✂️ Cut −" + rs(r.deduction) : ""}` : ""}
         <br>Paid din <b>${r.paid_days}</b> / ${r.days} → banti <b>${rs(r.payable)}</b> · di ${rs(r.paid)}</div>
       ${payer && Number(r.due) > 0 ? `<div class="row" style="gap:6px;margin-top:6px"><input type="number" min="1" value="${Math.max(0, r.due)}" data-a="${r.staff_id}" style="width:110px">
         <select data-m="${r.staff_id}" style="width:auto"><option value="bank">🏦 Bank</option><option value="upi">📱 UPI</option><option value="cash">💵 Cash</option></select>

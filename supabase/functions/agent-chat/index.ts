@@ -75,7 +75,7 @@ function toolDefs(ctx: any) {
   return T;
 }
 
-async function runTool(sb: any, ctx: any, name: string, args: any) {
+async function runTool(sb: any, ctx: any, name: string, args: any, question = "", pending: any[] = []) {
   if (name === "find_patient") {
     const q = String(args.query || "").replace(/[%,()"\\*]/g, "").trim();
     if (q.length < 2) return { error: "Kam se kam 2 akshar do" };
@@ -98,9 +98,18 @@ async function runTool(sb: any, ctx: any, name: string, args: any) {
     return { beds: (data || []).map((b: any) => ({ bed_id: b.id, bed: b.label, room: b.rooms?.name, status: b.status })) };
   }
   const action = name.replace("__", ".");
-  if (!(ctx.actions || []).some((a: any) => a.id === action)) return { error: "Ye kaam aapke role ke liye nahi" };
-  const { data, error } = await sb.rpc("agent_submit", { p_action: action, p_input: args || {} });
+  const act = (ctx.actions || []).find((a: any) => a.id === action);
+  if (!act) return { error: "Ye kaam aapke role ke liye nahi" };
+  const input = { ...(args || {}) };
+  delete input._chat; delete input._task;
+  if (act.kind === "act") input._chat = question.slice(0, 500);   // exact chat text goes into the audit log
+  const { data, error } = await sb.rpc("agent_submit", { p_action: action, p_input: input });
   if (error) return { error: error.message };
+  if (data.status === "waiting_approval") {
+    pending.push({ task_id: data.id, title: act.title, preview: data.preview || data.summary || act.title });
+    return { status: "waiting_approval", confirm_card: data.preview,
+             note: "Ye kaam ABHI HUA NAHI. Doctor ke screen par confirm card dikh raha hai — [Haan, karo] dabane par hi hoga. Jawab mein card ki baat 1 line mein batao, 'ho gaya' mat bolo." };
+  }
   return { status: data.status, summary: data.summary ?? (data.status === "waiting_approval" ? "Approval ke liye bhej diya (Doctor/Admin dekhenge)" : null),
            error: data.error, result: data.result?.items };
 }
@@ -109,7 +118,14 @@ function systemPrompt(ctx: any, agentId: string) {
   const who = `Vatte Hospital ka "${ctx.title}" (${ctx.department} department ka AI madadgaar; kaam: ${ctx.about})`;
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
   const extra = agentId === "boss"
-    ? "\n- Aap Boss AI ho: doctor ko poore hospital ki sthiti batate ho. Zaroorat ho to boss__daily_report ya alag department ke check chalao, aur sabse zaroori baat pehle batao."
+    ? `\n- Aap Boss AI ho: doctor ko poore hospital ki sthiti batate ho. Zaroorat ho to boss__daily_report ya alag department ke check chalao, aur sabse zaroori baat pehle batao.
+- KOI BHI data sawaal (kitne, kaun, list, total, kal / is hafte / is mahine) → pehle khaas tool dekho; na mile to data__read chalao: sahi source, from/to (YYYY-MM-DD), where, group_by, sum. Jaise: kal ki collection → data__read source=collection from=to=kal sum=amount · aaj kaun absent → data__read source=attendance from=to=aaj where="status=absent" (ya hr__today) · kitne doctor → hr__staff_list kaun=doctor.
+- data__read ka jawab hi sach hai. 0 record aaye to saaf bolo "app mein abhi ye record nahi hai". Andaaza kabhi nahi.
+- KAAM (hazri, bonus, payment cut, increment, naya staff, shift / pad badalna, resign) → sahi hr__ tool chalao. Tool sirf CONFIRM CARD banata hai; doctor [Haan, karo] dabayega tab hoga. Isliye kabhi "ho gaya" mat bolo — bolo "Neeche card check karke Haan dabayein".
+- Tool error mein "EK SE ZYADA MILE" aaye to list dikhakar poochho kaun sa; jawab milne par usi ka staff_id (ID) dekar tool dobara chalao. Kabhi andaaze se mat chuno.
+- Naam na mile to batao ki HR staff list mein nahi hai (HR → Staff mein jodna padega). Payment cut ke liye kaaran zaroori hai — na ho to poochho.
+- Doctor chat mein sirf "haan / ok / karo" likhe to tool DOBARA mat chalao (warna do baar hoga) — bolo "upar card par [Haan, karo] dabayein".
+- "Is mahine" = ${today.slice(0, 7)}, "agle mahine" = agla YYYY-MM.`
     : "";
   const days = ["Ravivar", "Somvar", "Mangalvar", "Budhvar", "Guruvar", "Shukravar", "Shanivar"];
   const opd = ctx.opd ? `\nOPD ka time: subah ${ctx.opd.morning}${ctx.opd.evening && !ctx.opd.evening.includes("null") ? ", shaam " + ctx.opd.evening : ""}; ek slot ${ctx.opd.slot_minutes} minute; chhutti: ${(ctx.opd.weekly_off || []).map((d: number) => days[d]).join(", ") || "koi nahi"}.` : "";
@@ -279,6 +295,7 @@ Deno.serve(async (req) => {
     }
 
     const mask = new Mask();
+    const pending: any[] = [];
     const sys = systemPrompt(ctx, agent);
     const tools = toolDefs(ctx);
     const msgs: Msg[] = [...history, { role: "user" as const, text: question }].map((m) => ({ ...m, text: mask.text(m.text || "") }));
@@ -292,7 +309,7 @@ Deno.serve(async (req) => {
       for (const c of r.calls) {
         used.push(c.name);
         const args = JSON.parse(mask.unmask(JSON.stringify(c.args || {})));
-        const res = await runTool(sb, ctx, c.name, args);
+        const res = await runTool(sb, ctx, c.name, args, question, pending);
         msgs.push({ role: "tool", id: c.id, name: c.name, result: mask.deep(res) });
       }
     }
@@ -316,7 +333,7 @@ Deno.serve(async (req) => {
 
     await sb.rpc("ai_chat_end", { p_agent: agent, p_tools: used, p_ok: true });
     const patients = [...mask.people.entries()].filter(([u, n]) => reply.includes(u) || (n && reply.includes(n))).map(([uhid, name]) => ({ uhid, name }));
-    return json({ reply, tools: [...new Set(used)], provider, ms: totalMs, conversation_id: convId, patients });
+    return json({ reply, tools: [...new Set(used)], provider, ms: totalMs, conversation_id: convId, patients, pending });
   } catch (e) {
     if (agent) await sb.rpc("ai_chat_end", { p_agent: agent, p_tools: used, p_ok: false });
     return json({ error: String((e as Error).message || e) }, 500);
