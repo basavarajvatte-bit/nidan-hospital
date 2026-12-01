@@ -1,7 +1,7 @@
 // Vatte Hospital OS — Phase 1: login, roles, role-based home screen, staff management.
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
 
-const APP_VERSION = "34"; window.APP_VERSION = APP_VERSION; // bump on every release so phones get the new code
+const APP_VERSION = "35"; window.APP_VERSION = APP_VERSION; // bump on every release so phones get the new code
 const app = document.getElementById("app");
 const who = document.getElementById("who");
 const cfg = window.NIDAN_CONFIG || {};
@@ -36,6 +36,9 @@ const MODULES = [
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+// Phase 16: every big text box gets a 🎤 "Bolkar likho" button
+import("./voice.js?v=" + APP_VERSION).then(v => v.autoMics(app)).catch(() => {});
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 
@@ -126,6 +129,7 @@ function showHome() {
   app.innerHTML = `<h2>Namaste${me.full_name ? ", " + esc(me.full_name) : ""} 👋</h2>
     <p class="muted">${esc(me.hospital_name)} · ${esc(ROLES[me.role])}</p>
     <div id="gsearch"></div>
+    <div id="gvoice"></div>
     <div class="grid">${mine.map(m => `
       <button class="tile ${m.ready ? "" : "soon"}" data-id="${m.id}">
         <span class="ico">${m.ico}</span>${esc(m.name)}
@@ -135,6 +139,17 @@ function showHome() {
   import("./search.js?v=" + APP_VERSION)
     .then(m => { const el = document.getElementById("gsearch"); if (el) m.mountSearch({ sb, me, app, esc, goHome: showHome }, el); })
     .catch(() => {});
+  import("./voice.js?v=" + APP_VERSION)
+    .then(v => v.commandBar(document.getElementById("gvoice"), { me, modules: MODULES, openModule, ask: askAI }))
+    .catch(() => {});
+}
+
+// Voice question from home → that person's main AI, answer is spoken back
+function askAI(agent, text) {
+  app.innerHTML = `<p class="muted center">Loading…</p>`;
+  import("./chat.js?v=" + APP_VERSION)
+    .then(m => m.render({ sb, me, app, esc, goHome: showHome }, agent, { ask: text, voice: true }))
+    .catch(e => { app.innerHTML = `<div class="card msg err">Module load nahi hua: ${esc(e.message)}</div>`; });
 }
 
 function openModule(id) {

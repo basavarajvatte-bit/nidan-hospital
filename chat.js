@@ -1,7 +1,7 @@
 // Vatte Hospital OS — Phase 8: AI Chat (Sister AI / Reception AI)
 // Talks to the 'agent-chat' server function. The AI only sees hospital data through tools that use
 // this user's own login; patient names are hidden from the AI as codes. Every chat is saved (ai_conversations / ai_messages).
-let C, AG = null, CONV = null, BUSY = false, LIST = [];
+let C, AG = null, CONV = null, BUSY = false, LIST = [], V = null, VIA_VOICE = false, HANDS = false;
 const $ = id => document.getElementById(id);
 const TOOL = { find_patient: "🔎 patient dhoonda", latest_vitals: "🩺 vitals dekhe", list_beds: "🛏️ bed list",
   "nurse__overdue_vitals": "⏰ baaki vitals", "operations__beds": "🛏️ bed sthiti", "followup__due": "📞 follow-up list",
@@ -27,11 +27,12 @@ const HINTS = {
 };
 let ICON = {};
 
-export async function render(ctx, pick = null) {
-  C = ctx; CONV = null; AG = null;
+export async function render(ctx, pick = null, opts = {}) {
+  C = ctx; CONV = null; AG = null; HANDS = false;
   C.app.innerHTML = `<button class="ghost small back" id="bk">← Wapas</button>
     <h2 style="margin:0 0 4px">💬 AI se baat</h2><div id="body"><div class="card">Loading…</div></div>`;
-  $("bk").onclick = C.goHome;
+  $("bk").onclick = () => { V && (V.stop(), V.hush()); C.goHome(); };
+  if (!V) V = await import("./voice.js?v=" + (window.APP_VERSION || "")).catch(() => null);
   const [{ data, error }, { data: ag }] = await Promise.all([
     C.sb.from("ai_chat_agents").select("*"),
     C.sb.from("agents").select("id, icon, responsibilities, status")
@@ -42,7 +43,11 @@ export async function render(ctx, pick = null) {
   LIST = (data || []).filter(a => a.roles.includes(C.me.role)).sort((x, y) => order.indexOf(x.agent_id) - order.indexOf(y.agent_id));
   if (!LIST.length) { $("body").innerHTML = `<div class="card"><p class="muted">Aapke role ke liye abhi koi AI chat nahi hai.</p></div>`; return; }
   const chosen = pick && LIST.find(a => a.agent_id === pick);
-  if (chosen) return open(chosen);
+  if (chosen) {
+    open(chosen);
+    if (opts.ask) { $("q").value = opts.ask; VIA_VOICE = !!opts.voice; send(); }
+    return;
+  }
   if (LIST.length === 1) return open(LIST[0]);
   $("body").innerHTML = `<p class="muted">Kis AI se baat karni hai? Har baat-cheet hamesha save rehti hai.</p><div class="grid">${LIST.map(a => `
     <button class="tile" data-a="${a.agent_id}"><span class="ico">${ICON[a.agent_id]?.icon || "🤖"}</span>${C.esc(a.title)}
@@ -58,6 +63,9 @@ function open(a, conv = null) {
       <span class="row" style="gap:6px">
         <button class="small ghost" id="old">🕘 Purani baatein</button>
         <button class="small ghost" id="new">＋ Nayi</button>
+        ${V?.canSpeak ? `<button class="small ghost" id="spk" title="Jawab bolkar sunao">${V.autoSpeak() ? "🔊 Bolkar" : "🔇 Chup"}</button>` : ""}
+        ${V?.canListen && V?.canSpeak ? `<button class="small ghost" id="hands" title="Haath-free: AI bolega, phir apne aap sunega">🎧 Haath-free</button>` : ""}
+        <span id="vl"></span>
         ${LIST.length > 1 ? `<button class="small ghost" id="sw">Badlo</button>` : ""}
       </span>
     </div>
@@ -68,15 +76,30 @@ function open(a, conv = null) {
     <div class="row" id="hints" style="gap:6px;flex-wrap:wrap;margin-bottom:8px">${(HINTS[a.agent_id] || []).map(h =>
       `<button class="small ghost" data-h="${C.esc(h)}">${C.esc(h)}</button>`).join("")}</div>
     <form id="f" class="row" style="gap:6px;position:sticky;bottom:0;background:var(--bg,#f6f8f8);padding:6px 0">
-      <input id="q" placeholder="Poochiye… (Hinglish / मराठी / English)" maxlength="2000" autocomplete="off" style="flex:1">
+      ${V?.canListen ? `<button type="button" id="mic" title="Bolkar poochho" style="padding:12px 14px">🎤</button>` : ""}
+      <input id="q" placeholder="${V?.canListen ? "Likho ya 🎤 dabakar bolo…" : "Poochiye… (Hinglish / मराठी / English)"}" maxlength="2000" autocomplete="off" style="flex:1">
       <button id="send">Bhejo</button>
     </form>`;
-  if ($("sw")) $("sw").onclick = () => render(C);
+  if ($("sw")) $("sw").onclick = () => { V && (V.stop(), V.hush()); render(C); };
+  if ($("vl") && V?.canListen) $("vl").appendChild(V.langPicker());
+  if ($("mic")) $("mic").onclick = () => mic();
+  if ($("spk")) $("spk").onclick = () => {
+    const on = !V.autoSpeak(); V.setAutoSpeak(on); V.unlockSpeech();
+    $("spk").textContent = on ? "🔊 Bolkar" : "🔇 Chup"; if (!on) V.hush();
+  };
+  if ($("hands")) $("hands").onclick = () => {
+    HANDS = !HANDS;
+    $("hands").style.background = HANDS ? "#0f766e" : ""; $("hands").style.color = HANDS ? "#fff" : "";
+    $("hands").textContent = HANDS ? "🎧 Haath-free ON" : "🎧 Haath-free";
+    if (HANDS) mic(); else { V.stop(); V.hush(); }
+  };
   $("new").onclick = () => open(a, null);
   $("old").onclick = showOld;
   $("hints").querySelectorAll("[data-h]").forEach(b => b.onclick = () => { $("q").value = b.dataset.h; send(); });
   $("f").onsubmit = e => { e.preventDefault(); send(); };
   $("chat").addEventListener("click", e => {
+    const sp = e.target.closest("[data-say]");
+    if (sp) { e.preventDefault(); V.unlockSpeech(); V.speaking() ? V.hush() : V.speak(sp.closest(".bub").dataset.text); return; }
     const l = e.target.closest("[data-uhid]");
     if (!l) return;
     e.preventDefault();
@@ -132,10 +155,13 @@ function linkify(html, people = []) {
 function bubble(role, text, extra = "", people = []) {
   const me = role === "user";
   const d = document.createElement("div");
+  d.className = "bub"; d.dataset.text = text;
   d.style.cssText = `align-self:${me ? "flex-end" : "flex-start"};max-width:88%;padding:8px 12px;border-radius:14px;white-space:pre-wrap;line-height:1.4;` +
     (me ? "background:#0f766e;color:#fff;border-bottom-right-radius:4px" : "background:#fff;border:1px solid #e2e8f0;border-bottom-left-radius:4px");
   const body = C.esc(text).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
-  d.innerHTML = (me ? body : linkify(body, people)) + extra;
+  const say = !me && V?.canSpeak && extra !== null && !/^[⏳❌]/.test(text)
+    ? ` <a href="#" data-say="1" title="Suno" style="text-decoration:none;font-size:15px">🔊</a>` : "";
+  d.innerHTML = (me ? body : linkify(body, people)) + say + (extra || "");
   $("chat").appendChild(d);
   d.scrollIntoView({ behavior: "smooth", block: "end" });
   return d;
@@ -147,7 +173,9 @@ async function send() {
   BUSY = true; $("send").disabled = true; $("q").value = "";
   if ($("hints")) $("hints").style.display = "none";
   bubble("user", q);
-  const wait = bubble("model", "⏳ Soch raha hoon…");
+  const wait = bubble("model", "⏳ Soch raha hoon…", null);
+  const voiced = VIA_VOICE; VIA_VOICE = false;
+  if (V) { V.unlockSpeech(); V.hush(); }
   const t0 = Date.now();
   const tick = setInterval(() => { wait.textContent = "⏳ Soch raha hoon… " + Math.round((Date.now() - t0) / 1000) + " sec"; }, 1000);
   try {
@@ -163,10 +191,37 @@ async function send() {
     } else {
       CONV = msg.conversation_id || CONV;
       bubble("model", msg.reply, meta(msg.tools, msg.provider, msg.ms), msg.patients || []);
+      if (V?.canSpeak && (voiced || HANDS || V.autoSpeak())) {
+        BUSY = false; $("send").disabled = false;
+        V.speak(msg.reply, () => { if (HANDS && $("mic")) setTimeout(mic, 400); });
+        return;
+      }
     }
   } catch (e) {
     clearInterval(tick); wait.remove();
     bubble("model", "❌ Internet / server se baat nahi hui: " + e.message);
   }
-  BUSY = false; $("send").disabled = false; $("q").focus();
+  BUSY = false; if ($("send")) $("send").disabled = false;
+  if (HANDS && $("mic")) setTimeout(mic, 400); else if ($("q")) $("q").focus();
+}
+
+// 🎤: speak → text appears in the box → sent automatically when you stop speaking
+function mic() {
+  if (!V || !$("mic") || BUSY) return;
+  if (V.listening()) return V.stop();
+  const b = $("mic");
+  b.textContent = "⏺️"; b.style.background = "#dc2626";
+  $("q").value = ""; $("q").placeholder = "Sun raha hoon… bolo";
+  V.listen({
+    onText: t => { if ($("q")) $("q").value = t; },
+    onEnd: err => {
+      if (!$("mic")) return;
+      b.textContent = "🎤"; b.style.background = ""; $("q").placeholder = "Likho ya 🎤 dabakar bolo…";
+      if (err) {
+        if (HANDS && /sunai nahi/.test(err)) { HANDS = false; const h = $("hands"); if (h) { h.textContent = "🎧 Haath-free"; h.style.background = ""; h.style.color = ""; } }
+        bubble("model", "🎤 " + err, null); return;
+      }
+      if ($("q").value.trim()) { VIA_VOICE = true; send(); }
+    }
+  });
 }
